@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Euro Drive Zone</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body {
+      background: #0d1117;
+      color: #fff;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      padding: 8px 12px;
+      backdrop-filter: blur(6px);
+      font-size: 14px;
+      line-height: 1.4;
+      pointer-events: auto;
+    }
+    .stats { display: flex; gap: 14px; font-weight: 700; }
+    .money { color: #4ade80; }
+    .speed { color: #38bdf8; }
+    .mission { color: #facc15; max-width: 300px; font-size: 13px; }
+    .top-actions { display: flex; gap: 6px; }
+    button {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: #2563eb; border-color: #3b82f6; }
+    button.primary:hover { background: #1d4ed8; }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 6px;
+    }
+    .wheel-wrap {
+      width: 130px;
+      height: 130px;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wheel {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 10px solid #1f2937;
+      box-shadow: 0 0 0 2px #64748b, inset 0 0 12px rgba(0,0,0,0.8);
+      position: relative;
+      background: radial-gradient(circle, rgba(30,41,59,0.2) 30%, rgba(15,23,42,0.5) 100%);
+      transition: transform 0.04s linear;
+    }
+    .wheel::before {
+      content: "";
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 34px; height: 34px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #0f172a;
+      border: 3px solid #94a3b8;
+    }
+    .wheel::after {
+      content: "";
+      position: absolute;
+      left: 50%; top: 0;
+      width: 6px; height: 14px;
+      transform: translateX(-50%);
+      background: #ef4444;
+      border-radius: 3px;
+    }
+    .spoke {
+      position: absolute;
+      background: #334155;
+      border-radius: 4px;
+    }
+    .spoke.h { width: 100%; height: 10px; top: 50%; left: 0; transform: translateY(-50%); }
+    .spoke.v { width: 12px; height: 50%; bottom: 0; left: 50%; transform: translateX(-50%); }
+
+    .pedals {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .pedal {
+      width: 64px;
+      height: 92px;
+      border-radius: 10px;
+      border: 2px solid #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      color: #fff;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.45);
+    }
+    .pedal.brake { background: linear-gradient(#991b1b, #450a0a); }
+    .pedal.gas { background: linear-gradient(#15803d, #052e16); height: 106px; }
+    .pedal.active { transform: translateY(3px); filter: brightness(1.25); }
+
+    /* Modal (Garage) */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 20;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      max-width: 520px;
+      width: 100%;
+      padding: 18px;
+    }
+    .modal h2 { margin-bottom: 12px; font-size: 20px; }
+    .car-list { display: grid; gap: 10px; }
+    .car-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .car-item.selected { border-color: #38bdf8; }
+    .car-meta { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #4ade80;
+      color: #4ade80;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 14px;
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud">
+    <div class="top-bar">
+      <div class="panel">
+        <div class="stats">
+          <span class="money" id="moneyText">Pul: $0</span>
+          <span class="speed" id="speedText">0 km/s</span>
+          <span id="carNameText">BMW M3 E46</span>
+        </div>
+        <div class="mission" id="missionText">Missiya: Yolda yaşıl paketləri topla</div>
+      </div>
+
+      <div class="panel top-actions">
+        <button id="garageBtn" class="primary">Qaraj</button>
+        <button id="weatherBtn">Hava: Gündüz</button>
+        <button id="soundBtn">Səs: Açıq</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="wheel-wrap" id="wheelWrap" title="Sükanı sürüşdür və ya A/D bas">
+        <div class="wheel" id="wheel">
+          <div class="spoke h"></div>
+          <div class="spoke v"></div>
+        </div>
+      </div>
+
+      <div class="pedals">
+        <div class="pedal brake" id="brakePedal">ƏYLƏC</div>
+        <div class="pedal gas" id="gasPedal">QAZ</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">+$100</div>
+
+  <div class="modal-bg" id="garageModal">
+    <div class="modal">
+      <h2>Avropa Avtomobilləri - Qaraj</h2>
+      <div class="car-list" id="carList"></div>
+      <div style="margin-top:14px; text-align:right;">
+        <button id="closeGarageBtn">Bağla</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Avropa maşınları
+    const CARS = [
+      { id: "bmw", name: "BMW M3 E46", color: "#2563eb", maxSpeed: 240, accel: 0.28, grip: 0.94, price: 0 },
+      { id: "merc", name: "Mercedes C63 AMG", color: "#e2e8f0", maxSpeed: 265, accel: 0.31, grip: 0.93, price: 600 },
+      { id: "audi", name: "Audi RS6 Avant", color: "#ef4444", maxSpeed: 285, accel: 0.34, grip: 0.96, price: 1400 },
+      { id: "porsche", name: "Porsche 911 GT3", color: "#facc15", maxSpeed: 315, accel: 0.38, grip: 0.97, price: 2500 }
+    ];
+
+    // Save state
+    let money = Number(localStorage.getItem("edz_money") || 300);
+    let owned = JSON.parse(localStorage.getItem("edz_owned") || '["bmw"]');
+    let selectedId = localStorage.getItem("edz_car") || "bmw";
+    let weatherMode = 0; // 0: Gündüz, 1: Gecə, 2: Yağış
+    const WEATHER_NAMES = ["Gündüz", "Gecə", "Yağış"];
+    let soundOn = true;
+
+    function save() {
+      localStorage.setItem("edz_money", String(money));
+      localStorage.setItem("edz_owned", JSON.stringify(owned));
+      localStorage.setItem("edz_car", selectedId);
+    }
+
+    function currentCar() {
+      return CARS.find(c => c.id === selectedId) || CARS[0];
+    }
+
+    // Audio
+    let audioCtx = null;
+    function beep(freq = 600, dur = 0.08, type = "sine", vol = 0.06) {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.value = vol;
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start();
+      o.stop(audioCtx.currentTime + dur);
+    }
+
+    // Toast
+    const toastEl = document.getElementById("toast");
+    let toastTimer = null;
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1400);
+    }
+
+    // World & player
+    const WORLD_SIZE = 3200;
+    const ROAD_W = 220;
+    const player = {
+      x: 0,
+      y: 0,
+      angle: -Math.PI / 2,
+      speed: 0,
+      steer: 0
+    };
+
+    // Traffic cars
+    const traffic = [];
+    const TRAFFIC_COLORS = ["#94a3b8", "#64748b", "#0ea5e9", "#f97316", "#a855f7", "#22c55e"];
+    function spawnTraffic() {
+      traffic.length = 0;
+      for (let i = 0; i < 18; i++) {
+        const horiz = Math.random() < 0.5;
+        const lane = Math.random() < 0.5 ? -52 : 52;
+        const pos = (Math.random() - 0.5) * WORLD_SIZE;
+        traffic.push({
+          x: horiz ? pos : lane,
+          y: horiz ? lane : pos,
+          angle: horiz ? (lane > 0 ? 0 : Math.PI) : (lane > 0 ? Math.PI / 2 : -Math.PI / 2),
+          speed: 2.2 + Math.random() * 1.8,
+          color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
+          nearCooldown: 0
+        });
+      }
+    }
+    spawnTraffic();
+
+    // Mission package
+    let target = { x: 0, y: -450 };
+    let missionCount = 0;
+    function newTarget() {
+      const horiz = Math.random() < 0.5;
+      const d = (Math.random() < 0.5 ? -1 : 1) * (350 + Math.random() * 1000);
+      target = horiz ? { x: d, y: 0 } : { x: 0, y: d };
+    }
+
+    // Rain particles
+    const rain = Array.from({ length: 120 }, () => ({
+      x: Math.random() * 1600,
+      y: Math.random() * 900,
+      l: 12 + Math.random() * 14
+    }));
+
+    // Input
+    const keys = {};
+    window.addEventListener("keydown", e => keys[e.code] = true);
+    window.addEventListener("keyup", e => keys[e.code] = false);
+
+    let pedalGas = false, pedalBrake = false;
+    const gasEl = document.getElementById("gasPedal");
+    const brakeEl = document.getElementById("brakePedal");
+
+    function bindHold(el, onSet) {
+      el.addEventListener("pointerdown", e => { e.preventDefault(); onSet(true); el.classList.add("active"); });
+      const end = () => { onSet(false); el.classList.remove("active"); };
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointercancel", end);
+      el.addEventListener("pointerleave", end);
+    }
+    bindHold(gasEl, v => pedalGas = v);
+    bindHold(brakeEl, v => pedalBrake = v);
+
+    // Steering wheel drag
+    const wheelWrap = document.getElementById("wheelWrap");
+    const wheelEl = document.getElementById("wheel");
+    let wheelActive = false;
+    let wheelSteer = 0;
+    let wheelStartX = 0;
+
+    wheelWrap.addEventListener("pointerdown", e => {
+      wheelActive = true;
+      wheelStartX = e.clientX;
+      wheelWrap.setPointerCapture(e.pointerId);
+    });
+    wheelWrap.addEventListener("pointermove", e => {
+      if (!wheelActive) return;
+      const dx = e.clientX - wheelStartX;
+      wheelSteer = Math.max(-1, Math.min(1, dx / 70));
+    });
+    function releaseWheel() { wheelActive = false; wheelSteer = 0; }
+    wheelWrap.addEventListener("pointerup", releaseWheel);
+    wheelWrap.addEventListener("pointercancel", releaseWheel);
+
+    // UI buttons
+    const moneyText = document.getElementById("moneyText");
+    const speedText = document.getElementById("speedText");
+    const carNameText = document.getElementById("carNameText");
+    const missionText = document.getElementById("missionText");
+    const weatherBtn = document.getElementById("weatherBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const garageBtn = document.getElementById("garageBtn");
+    const closeGarageBtn = document.getElementById("closeGarageBtn");
+    const garageModal = document.getElementById("garageModal");
+    const carList = document.getElementById("carList");
+
+    weatherBtn.addEventListener("click", () => {
+      weatherMode = (weatherMode + 1) % 3;
+      weatherBtn.textContent = "Hava: " + WEATHER_NAMES[weatherMode];
+    });
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = "Səs: " + (soundOn ? "Açıq" : "Bağlı");
+    });
+
+    function renderGarage() {
+      carList.innerHTML = "";
+      CARS.forEach(car => {
+        const isOwned = owned.includes(car.id);
+        const isSelected = selectedId === car.id;
+        const row = document.createElement("div");
+        row.className = "car-item" + (isSelected ? " selected" : "");
+        row.innerHTML = `
+          <div>
+            <strong>${car.name}</strong>
+            <div class="car-meta">Maks. sürət: ${car.maxSpeed} km/s | Qiymət: ${car.price === 0 ? "Pulsuz" : "$" + car.price}</div>
+          </div>
+          <button class="${isSelected ? "" : "primary"}">${isSelected ? "Seçilib" : isOwned ? "Seç" : "Al ($" + car.price + ")"}</button>
+        `;
+        row.querySelector("button").addEventListener("click", () => {
+          if (isOwned) {
+            selectedId = car.id;
+            save();
+            renderGarage();
+            showToast(car.name + " seçildi");
+          } else if (money >= car.price) {
+            money -= car.price;
+            owned.push(car.id);
+            selectedId = car.id;
+            save();
+            beep(880, 0.14);
+            renderGarage();
+            showToast(car.name + " alındı!");
+          } else {
+            showToast("Kifayət qədər pul yoxdur!");
+            beep(220, 0.15, "sawtooth");
+          }
+        });
+        carList.appendChild(row);
+      });
+    }
+    garageBtn.addEventListener("click", () => { renderGarage(); garageModal.classList.add("open"); });
+    closeGarageBtn.addEventListener("click", () => garageModal.classList.remove("open"));
+
+    function update() {
+      const car = currentCar();
+      const maxS = car.maxSpeed / 26;
+      const gas = keys["KeyW"] || keys["ArrowUp"] || pedalGas;
+      const brake = keys["KeyS"] || keys["ArrowDown"] || pedalBrake;
+      const left = keys["KeyA"] || keys["ArrowLeft"];
+      const right = keys["KeyD"] || keys["ArrowRight"];
+
+      if (gas) player.speed += car.accel;
+      else if (brake) player.speed -= car.accel * 1.25;
+      else player.speed *= 0.985;
+
+      if (keys["Space"]) player.speed *= 0.9;
+
+      player.speed = Math.max(-maxS * 0.4, Math.min(maxS, player.speed));
+
+      let steerInput = wheelSteer;
+      if (left) steerInput = -1;
+      if (right) steerInput = 1;
+      player.steer += (steerInput - player.steer) * 0.2;
+
+      const gripFactor = weatherMode === 2 ? 0.78 : car.grip;
+      const turnRate = 0.045 * (Math.abs(player.speed) / 4.2) * gripFactor;
+      if (Math.abs(player.speed) > 0.15) {
+        player.angle += player.steer * turnRate * (player.speed >= 0 ? 1 : -1);
+      }
+
+      player.x += Math.cos(player.angle) * player.speed;
+      player.y += Math.sin(player.angle) * player.speed;
+
+      // Bounds
+      const lim = WORLD_SIZE / 2 - 40;
+      if (player.x > lim) player.x = -lim;
+      if (player.x < -lim) player.x = lim;
+      if (player.y > lim) player.y = -lim;
+      if (player.y < -lim) player.y = lim;
+
+      // Traffic update & near miss / collision
+      traffic.forEach(t => {
+        t.x += Math.cos(t.angle) * t.speed;
+        t.y += Math.sin(t.angle) * t.speed;
+        if (t.x > lim) t.x = -lim;
+        if (t.x < -lim) t.x = lim;
+        if (t.y > lim) t.y = -lim;
+        if (t.y < -lim) t.y = lim;
+
+        const dist = Math.hypot(player.x - t.x, player.y - t.y);
+        if (t.nearCooldown > 0) t.nearCooldown--;
+        if (dist < 42) {
+          player.speed *= -0.4;
+          beep(150, 0.16, "sawtooth", 0.08);
+        } else if (dist < 82 && Math.abs(player.speed) > 3.5 && t.nearCooldown === 0) {
+          money += 50;
+          t.nearCooldown = 90;
+          save();
+          beep(740, 0.07);
+          showToast("Yaxın keçiş! +$50");
+        }
+      });
+
+      // Mission check
+      const tDist = Math.hypot(player.x - target.x, player.y - target.y);
+      if (tDist < 65) {
+        const reward = 200 + Math.floor(Math.random() * 150);
+        money += reward;
+        missionCount++;
+        save();
+        newTarget();
+        beep(980, 0.12);
+        showToast("Missiya tamamlandı! +$" + reward);
+      }
+
+      // HUD
+      moneyText.textContent = "Pul: $" + money;
+      speedText.textContent = Math.round(Math.abs(player.speed) * 26) + " km/s";
+      carNameText.textContent = car.name;
+      missionText.textContent = `Missiya #${missionCount + 1}: Yaşıl nöqtəyə çat (${Math.round(tDist / 10)} m)`;
+      wheelEl.style.transform = `rotate(${player.steer * 120}deg)`;
+    }
+
+    function drawCar(x, y, angle, color, headlights = false) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      if (headlights) {
+        const grad = ctx.createLinearGradient(24, 0, 200, 0);
+        grad.addColorStop(0, "rgba(254, 240, 138, 0.45)");
+        grad.addColorStop(1, "rgba(254, 240, 138, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(22, -12);
+        ctx.lineTo(200, -55);
+        ctx.lineTo(200, 55);
+        ctx.lineTo(22, 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Body
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(-28, -15, 56, 30, 8);
+      ctx.fill();
+
+      // Roof/windows
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-14, -11, 28, 22, 5);
+      ctx.fill();
+
+      // Lights
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(24, -11, 4, 6);
+      ctx.fillRect(24, 5, 4, 6);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-28, -11, 4, 6);
+      ctx.fillRect(-28, 5, 4, 6);
+
+      ctx.restore();
+    }
+
+    function drawMiniMap() {
+      const size = 110;
+      const x = canvas.width - size - 14;
+      const y = 92;
+      ctx.save();
+      ctx.fillStyle = "rgba(15,23,42,0.82)";
+      ctx.strokeStyle = "rgba(148,163,184,0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, size, size, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      const scale = size / WORLD_SIZE;
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+
+      // Cross roads
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(cx, y + 6); ctx.lineTo(cx, y + size - 6);
+      ctx.moveTo(x + 6, cy); ctx.lineTo(x + size - 6, cy);
+      ctx.stroke();
+
+      // Target
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.arc(cx + target.x * scale, cy + target.y * scale, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Player
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(cx + player.x * scale, cy + player.y * scale, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      const w = canvas.width, h = canvas.height;
+      // Background grass
+      ctx.fillStyle = weatherMode === 1 ? "#0b1710" : "#1f4d2e";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w / 2 - player.x, h / 2 - player.y);
+
+      // Roads
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(-WORLD_SIZE / 2, -ROAD_W / 2, WORLD_SIZE, ROAD_W);
+      ctx.fillRect(-ROAD_W / 2, -WORLD_SIZE / 2, ROAD_W, WORLD_SIZE);
+
+      // Dashed lines
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([28, 24]);
+      ctx.beginPath();
+      ctx.moveTo(-WORLD_SIZE / 2, 0); ctx.lineTo(WORLD_SIZE / 2, 0);
+      ctx.moveTo(0, -WORLD_SIZE / 2); ctx.lineTo(0, WORLD_SIZE / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target marker
+      const pulse = 18 + Math.sin(Date.now() * 0.008) * 6;
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
+      ctx.fill();
+
+      // Traffic
+      traffic.forEach(t => drawCar(t.x, t.y, t.angle, t.color, weatherMode === 1));
+
+      // Player
+      drawCar(player.x, player.y, player.angle, currentCar().color, weatherMode === 1);
+
+      ctx.restore();
+
+      // Weather overlay
+      if (weatherMode === 1) {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+        ctx.fillRect(0, 0, w, h);
+      } else if (weatherMode === 2) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.2)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        rain.forEach(r => {
+          r.y += 14;
+          r.x -= 3;
+          if (r.y > h) { r.y = -20; r.x = Math.random() * w; }
+          if (r.x < 0) r.x = w;
+          ctx.moveTo(r.x, r.y);
+          ctx.lineTo(r.x - 4, r.y + r.l);
+        });
+        ctx.stroke();
+      }
+
+      drawMiniMap();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
